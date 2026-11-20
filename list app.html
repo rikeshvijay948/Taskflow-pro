@@ -314,9 +314,21 @@
             </div>
           </div>
 
-          <div class="form-group">
-            <label class="form-label" for="modalTaskTags">Tags (comma-separated)</label>
-            <input type="text" id="modalTaskTags" class="form-input" placeholder="e.g. frontend, bug, sprint-1">
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="modalTaskRecurrence">Repeat / Recurrence</label>
+              <select id="modalTaskRecurrence" class="form-select">
+                <option value="none" selected>Do not repeat</option>
+                <option value="daily">🔁 Every Day</option>
+                <option value="weekdays">🔁 Weekdays (Mon-Fri)</option>
+                <option value="weekly">🔁 Every Week</option>
+                <option value="monthly">🔁 Every Month</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="modalTaskTags">Tags (comma-separated)</label>
+              <input type="text" id="modalTaskTags" class="form-input" placeholder="e.g. frontend, bug, sprint-1">
+            </div>
           </div>
 
           <!-- Dynamic Subtask Checklist Builder -->
@@ -382,10 +394,11 @@
       <div class="modal-body" style="gap: 20px;">
         <div>
           <h3 style="font-size: 0.95rem; font-weight: 700; margin-bottom: 6px;">Export Your Data</h3>
-          <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 12px;">Save a JSON backup of all tasks and categories or export tasks to CSV.</p>
+          <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 12px;">Save a JSON backup, export tasks to CSV spreadsheet, or generate a clean Markdown productivity report.</p>
           <div style="display: flex; gap: 10px; flex-wrap: wrap;">
             <button class="btn-secondary" id="exportJsonBtn">Download JSON</button>
             <button class="btn-secondary" id="exportCsvBtn">Download CSV</button>
+            <button class="btn-secondary" id="exportMdBtn">Download Markdown</button>
             <button class="btn-secondary" id="printTasksBtn">Print / PDF</button>
           </div>
         </div>

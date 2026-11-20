@@ -401,7 +401,19 @@
         const x = originEvent ? originEvent.clientX : window.innerWidth / 2;
         const y = originEvent ? originEvent.clientY : window.innerHeight / 2;
         ConfettiEngine.burst(x, y);
-        UI.showToast('Task marked complete!', 'success', true);
+
+        if (task.recurrence && task.recurrence !== 'none') {
+          const nextDueDate = getNextRecurrenceDate(task.dueDate, task.recurrence);
+          task.completed = false;
+          task.completedAt = null;
+          task.dueDate = nextDueDate;
+          if (task.subtasks) {
+            task.subtasks.forEach(st => st.completed = false);
+          }
+          UI.showToast(`🔁 Recurring task scheduled for ${formatDateDisplay(nextDueDate)}!`, 'success');
+        } else {
+          UI.showToast('Task marked complete!', 'success', true);
+        }
       }
 
       this.save();
@@ -863,6 +875,20 @@
         metaRow.appendChild(dateBadge);
       }
 
+      // Recurrence Badge
+      if (task.recurrence && task.recurrence !== 'none') {
+        const recBadge = document.createElement('span');
+        recBadge.className = 'task-badge badge-recurrence';
+        const recLabels = {
+          daily: '🔁 Daily',
+          weekdays: '🔁 Weekdays',
+          weekly: '🔁 Weekly',
+          monthly: '🔁 Monthly'
+        };
+        recBadge.textContent = recLabels[task.recurrence] || '🔁 Repeat';
+        metaRow.appendChild(recBadge);
+      }
+
       // Tags Badges
       if (task.tags && task.tags.length > 0) {
         task.tags.forEach(tag => {
@@ -980,8 +1006,35 @@
         return;
       }
 
+      const todayStr = new Date().toISOString().split('T')[0];
+      const overdueTasks = filtered.filter(t => t.dueDate && t.dueDate < todayStr && !t.completed);
+
+      // Overdue Reschedule Banner
+      if (overdueTasks.length > 0 && (state.activeFilter === 'all' || state.activeFilter === 'overdue')) {
+        const banner = document.createElement('div');
+        banner.className = 'overdue-banner';
+        banner.innerHTML = `
+          <div class="overdue-banner-text">
+            <span>⚠️ You have <strong>${overdueTasks.length}</strong> overdue task${overdueTasks.length > 1 ? 's' : ''}!</span>
+          </div>
+          <div class="overdue-banner-actions">
+            <button type="button" class="btn-reschedule-today" id="rescheduleOverdueBtn">Reschedule All to Today</button>
+          </div>
+        `;
+        const reschedBtn = banner.querySelector('#rescheduleOverdueBtn');
+        if (reschedBtn) {
+          reschedBtn.onclick = () => {
+            overdueTasks.forEach(t => t.dueDate = todayStr);
+            Store.save();
+            SoundFX.play('add');
+            UI.showToast(`Rescheduled ${overdueTasks.length} task${overdueTasks.length > 1 ? 's' : ''} to today!`, 'success', true);
+            AppRenderer.renderCurrentView();
+          };
+        }
+        listContainer.appendChild(banner);
+      }
+
       if (state.activeFilter === 'all' && !state.searchQuery) {
-        const todayStr = new Date().toISOString().split('T')[0];
         const overdueTasks = filtered.filter(t => t.dueDate && t.dueDate < todayStr && !t.completed);
         const todayTasks = filtered.filter(t => t.dueDate === todayStr && !t.completed);
         const upcomingTasks = filtered.filter(t => (!t.dueDate || t.dueDate > todayStr) && !t.completed);
@@ -1525,6 +1578,7 @@
       const priorityInput = document.getElementById('modalTaskPriority');
       const catInput = document.getElementById('modalTaskCategory');
       const tagsInput = document.getElementById('modalTaskTags');
+      const recurrenceInput = document.getElementById('modalTaskRecurrence');
 
       AppRenderer.populateCategoryDropdowns();
       state.modalSubtasks = [];
@@ -1539,11 +1593,13 @@
         priorityInput.value = task.priority || 'medium';
         catInput.value = task.category || 'general';
         tagsInput.value = (task.tags || []).join(', ');
+        if (recurrenceInput) recurrenceInput.value = task.recurrence || 'none';
         state.modalSubtasks = task.subtasks ? JSON.parse(JSON.stringify(task.subtasks)) : [];
       } else {
         titleEl.textContent = 'New Task';
         form.reset();
         idInput.value = '';
+        if (recurrenceInput) recurrenceInput.value = 'none';
         if (task && task.dueDate) {
           dateInput.value = task.dueDate;
         } else if (state.activeFilter === 'today') {
@@ -1641,6 +1697,52 @@
       a.click();
       URL.revokeObjectURL(url);
       UI.showToast('CSV export downloaded!', 'success');
+    },
+
+    exportMarkdown() {
+      const todayStr = new Date().toISOString().split('T')[0];
+      const total = state.tasks.length;
+      const completed = state.tasks.filter(t => t.completed).length;
+      const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
+
+      let md = `# Taskflow Pro — Productivity Report\n\n`;
+      md += `*Generated on: ${new Date().toLocaleString()}*\n\n`;
+      md += `## 📊 Executive Summary\n`;
+      md += `- **Total Tasks**: ${total}\n`;
+      md += `- **Completed**: ${completed} (${pct}%)\n`;
+      md += `- **Active / Pending**: ${total - completed}\n\n`;
+
+      state.categories.forEach(cat => {
+        const catTasks = state.tasks.filter(t => t.category === cat.id);
+        if (catTasks.length === 0) return;
+
+        md += `### ${cat.name} (${catTasks.length})\n\n`;
+        catTasks.forEach(t => {
+          const check = t.completed ? '[x]' : '[ ]';
+          const priorityBadge = `**[${t.priority.toUpperCase()}]**`;
+          const dateStr = t.dueDate ? ` *(Due: ${t.dueDate}${t.dueTime ? ' ' + t.dueTime : ''})*` : '';
+          const repeatStr = t.recurrence && t.recurrence !== 'none' ? ` *(🔁 ${t.recurrence})*` : '';
+          md += `- ${check} ${priorityBadge} ${t.title}${dateStr}${repeatStr}\n`;
+          if (t.description) {
+            md += `  > ${t.description.replace(/\n/g, ' ')}\n`;
+          }
+          if (t.subtasks && t.subtasks.length > 0) {
+            t.subtasks.forEach(st => {
+              md += `  - ${st.completed ? '[x]' : '[ ]'} ${st.title}\n`;
+            });
+          }
+        });
+        md += `\n`;
+      });
+
+      const blob = new Blob([md], { type: 'text/markdown;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `taskflow-report-${todayStr}.md`;
+      a.click();
+      URL.revokeObjectURL(url);
+      UI.showToast('Markdown report exported!', 'success');
     },
 
     importJson(file) {
@@ -1984,6 +2086,22 @@
       });
     }
 
+    // Recurrence keywords: every day, daily, every weekday, weekdays, every week, weekly, every month, monthly
+    let recurrence = 'none';
+    if (/\b(every\s+day|daily)\b/i.test(text)) {
+      recurrence = 'daily';
+      text = text.replace(/\b(every\s+day|daily)\b/i, '');
+    } else if (/\b(every\s+weekday|weekdays)\b/i.test(text)) {
+      recurrence = 'weekdays';
+      text = text.replace(/\b(every\s+weekday|weekdays)\b/i, '');
+    } else if (/\b(every\s+week|weekly)\b/i.test(text)) {
+      recurrence = 'weekly';
+      text = text.replace(/\b(every\s+week|weekly)\b/i, '');
+    } else if (/\b(every\s+month|monthly)\b/i.test(text)) {
+      recurrence = 'monthly';
+      text = text.replace(/\b(every\s+month|monthly)\b/i, '');
+    }
+
     text = text.replace(/\s+/g, ' ').trim();
 
     return {
@@ -1992,8 +2110,36 @@
       dueTime,
       priority,
       category,
-      tags
+      tags,
+      recurrence
     };
+  }
+
+  function getNextRecurrenceDate(baseDateStr, recurrence) {
+    let base = new Date((baseDateStr || new Date().toISOString().split('T')[0]) + 'T00:00:00');
+    if (isNaN(base.getTime())) {
+      base = new Date();
+    }
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    if (base < today) {
+      base = new Date(today);
+    }
+
+    if (recurrence === 'daily') {
+      base.setDate(base.getDate() + 1);
+    } else if (recurrence === 'weekdays') {
+      base.setDate(base.getDate() + 1);
+      if (base.getDay() === 6) base.setDate(base.getDate() + 2);
+      else if (base.getDay() === 0) base.setDate(base.getDate() + 1);
+    } else if (recurrence === 'weekly') {
+      base.setDate(base.getDate() + 7);
+    } else if (recurrence === 'monthly') {
+      base.setMonth(base.getMonth() + 1);
+    }
+
+    return base.toISOString().split('T')[0];
   }
 
   function createEmptyState(title, desc) {
@@ -2061,13 +2207,15 @@
         const finalPriority = priorityInput.value !== 'medium' ? priorityInput.value : (parsed.priority || 'medium');
         const finalCategory = catInput.value !== 'general' ? catInput.value : (parsed.category || 'general');
         const finalTags = parsed.tags || [];
+        const finalRecurrence = parsed.recurrence || 'none';
 
         Store.addTask({
           title: finalTitle,
           dueDate: finalDate,
           priority: finalPriority,
           category: finalCategory,
-          tags: finalTags
+          tags: finalTags,
+          recurrence: finalRecurrence
         });
 
         input.value = '';
@@ -2161,6 +2309,7 @@
         const priority = document.getElementById('modalTaskPriority').value;
         const category = document.getElementById('modalTaskCategory').value;
         const tags = parseTags(document.getElementById('modalTaskTags').value);
+        const recurrence = document.getElementById('modalTaskRecurrence')?.value || 'none';
 
         if (id) {
           Store.updateTask(id, {
@@ -2171,6 +2320,7 @@
             priority,
             category,
             tags,
+            recurrence,
             subtasks: state.modalSubtasks
           });
           UI.showToast('Task saved!', 'success');
@@ -2183,6 +2333,7 @@
             priority,
             category,
             tags,
+            recurrence,
             subtasks: state.modalSubtasks
           });
         }
@@ -2263,6 +2414,9 @@
 
     const exportCsvBtn = document.getElementById('exportCsvBtn');
     if (exportCsvBtn) exportCsvBtn.onclick = () => DataPortability.exportCsv();
+
+    const exportMdBtn = document.getElementById('exportMdBtn');
+    if (exportMdBtn) exportMdBtn.onclick = () => DataPortability.exportMarkdown();
 
     const printBtn = document.getElementById('printTasksBtn');
     if (printBtn) printBtn.onclick = () => window.print();

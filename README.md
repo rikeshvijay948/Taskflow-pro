@@ -35,10 +35,17 @@ A responsive, feature-rich task and productivity management suite built with pur
   - Real-time search with keyword highlighting.
   - Multi-criteria sorting (Due Date, Priority, Title, Manual Order).
 
+- **Recurring Tasks & Smart Rescheduling**:
+  - **Automation Engine**: Supports *Daily*, *Weekdays*, *Weekly*, and *Monthly* recurring cadences.
+  - **Natural Language Parsing**: Detects recurring patterns directly from input (e.g. `Water plants every day`, `Team sync every week`, `Review metrics every weekday`).
+  - **Auto Rollover**: Completing a recurring task calculates the next occurrence (skipping weekends for weekday tasks), keeps the task active, and preserves subtask structures.
+  - **Overdue Alert Banner**: Smart banner warns of overdue tasks with a 1-click **Reschedule All to Today** action.
+
 - **Data Portability**:
   - Automatic `localStorage` offline sync.
   - One-click JSON backup export & restore.
   - CSV export for spreadsheet analysis.
+  - Markdown productivity report export with category checklists and summary statistics.
   - Print / PDF stylesheet.
 
 ## 🚀 Getting Started
