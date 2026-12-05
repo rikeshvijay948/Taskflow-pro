@@ -15,6 +15,7 @@
   const STORAGE_KEY_CATEGORIES = 'taskflow_categories_v2';
   const STORAGE_KEY_THEME = 'taskflow_theme_v2';
   const STORAGE_KEY_SOUND = 'taskflow_sound_v2';
+  const STORAGE_KEY_ACTIVITY = 'taskflow_activity_dates_v2';
 
   const DEFAULT_CATEGORIES = [
     { id: 'general', name: 'General', color: '#64748b', isDefault: true },
@@ -120,7 +121,8 @@
     undoStack: [],
     modalSubtasks: [],
     selectionMode: false,
-    selectedTaskIds: []
+    selectedTaskIds: [],
+    activityDates: []
   };
 
   // --------------------------------------------------------------------------
@@ -307,6 +309,9 @@
 
         const savedSound = localStorage.getItem(STORAGE_KEY_SOUND);
         state.soundEnabled = savedSound !== null ? JSON.parse(savedSound) : true;
+
+        const savedActivity = localStorage.getItem(STORAGE_KEY_ACTIVITY);
+        state.activityDates = savedActivity ? JSON.parse(savedActivity) : [];
       } catch (err) {
         console.error('Error loading state from localStorage:', err);
         state.tasks = INITIAL_DEMO_TASKS;
@@ -323,6 +328,7 @@
         localStorage.setItem(STORAGE_KEY_CATEGORIES, JSON.stringify(state.categories));
         localStorage.setItem(STORAGE_KEY_THEME, state.theme);
         localStorage.setItem(STORAGE_KEY_SOUND, JSON.stringify(state.soundEnabled));
+        localStorage.setItem(STORAGE_KEY_ACTIVITY, JSON.stringify(state.activityDates));
       } catch (err) {
         console.error('Error saving state to localStorage:', err);
       }
@@ -400,6 +406,7 @@
       task.completedAt = task.completed ? new Date().toISOString() : null;
 
       if (task.completed) {
+        recordDailyCompletion();
         SoundFX.play('complete');
         const x = originEvent ? originEvent.clientX : window.innerWidth / 2;
         const y = originEvent ? originEvent.clientY : window.innerHeight / 2;
@@ -442,6 +449,38 @@
       SoundFX.play('delete');
       UI.showToast(`Deleted "${title.slice(0, 25)}"`, 'info', true);
       AppRenderer.renderCurrentView();
+    },
+
+    duplicateTask(id) {
+      const idx = state.tasks.findIndex(t => t.id === id);
+      if (idx === -1) return null;
+
+      const source = state.tasks[idx];
+      const baseTime = Date.now();
+      const clonedSubtasks = (source.subtasks || []).map((st, sIdx) => ({
+        id: `st-${baseTime}-${sIdx}`,
+        title: st.title,
+        completed: false
+      }));
+
+      const duplicate = {
+        ...source,
+        id: 'task-' + baseTime + '-' + Math.random().toString(36).substr(2, 5),
+        title: `${source.title} (Copy)`,
+        completed: false,
+        completedAt: null,
+        tags: [...(source.tags || [])],
+        subtasks: clonedSubtasks,
+        createdAt: new Date().toISOString()
+      };
+
+      state.tasks.splice(idx + 1, 0, duplicate);
+      state.tasks.forEach((t, orderIdx) => (t.order = orderIdx));
+      this.save();
+      SoundFX.play('add');
+      UI.showToast('Task duplicated!', 'success', true);
+      AppRenderer.renderCurrentView();
+      return duplicate;
     },
 
     toggleSubtask(taskId, subtaskId) {
@@ -488,6 +527,7 @@
       });
 
       if (updated > 0) {
+        recordDailyCompletion();
         state.selectedTaskIds = [];
         this.save(false);
         SoundFX.play('complete');
@@ -847,10 +887,15 @@
       const percentEl = document.getElementById('productivityPercent');
       const barEl = document.getElementById('productivityProgressBar');
       const ratioEl = document.getElementById('productivityRatio');
+      const streakEl = document.getElementById('streakCount');
 
       if (percentEl) percentEl.textContent = `${percent}%`;
       if (barEl) barEl.style.width = `${percent}%`;
       if (ratioEl) ratioEl.textContent = `${completed}/${total} completed`;
+      if (streakEl) {
+        const streak = calculateCompletionStreak();
+        streakEl.textContent = `🔥 ${streak} day streak`;
+      }
     },
 
     // ------------------------------------------------------------------------
@@ -1034,6 +1079,17 @@
         UI.openTaskModal(task);
       };
       actions.appendChild(editBtn);
+
+      // Duplicate button
+      const dupBtn = document.createElement('button');
+      dupBtn.className = 'task-action-btn';
+      dupBtn.title = 'Duplicate task';
+      dupBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
+      dupBtn.onclick = (e) => {
+        e.stopPropagation();
+        Store.duplicateTask(task.id);
+      };
+      actions.appendChild(dupBtn);
 
       // Delete button
       const deleteBtn = document.createElement('button');
@@ -2166,6 +2222,22 @@
       text = text.replace(/\b(yesterday)\b/i, '');
     }
 
+    // Due Time keywords: at 3pm, at 11:30am, at 14:30
+    const timeMatch = text.match(/\bat\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/i);
+    if (timeMatch) {
+      let hours = parseInt(timeMatch[1], 10);
+      const mins = timeMatch[2] ? parseInt(timeMatch[2], 10) : 0;
+      const meridian = timeMatch[3] ? timeMatch[3].toLowerCase() : null;
+
+      const validMeridianHour = meridian ? (hours >= 1 && hours <= 12) : (hours >= 0 && hours <= 23);
+      if (validMeridianHour && mins >= 0 && mins <= 59) {
+        if (meridian === 'pm' && hours < 12) hours += 12;
+        if (meridian === 'am' && hours === 12) hours = 0;
+        dueTime = `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
+        text = text.replace(timeMatch[0], '');
+      }
+    }
+
     // Hashtags
     const tagMatches = text.match(/#([\w-]+)/g);
     if (tagMatches) {
@@ -2207,6 +2279,38 @@
       tags,
       recurrence
     };
+  }
+
+  function recordDailyCompletion(dateStr = new Date().toISOString().split('T')[0]) {
+    if (!dateStr) return;
+    if (!Array.isArray(state.activityDates)) state.activityDates = [];
+    if (!state.activityDates.includes(dateStr)) {
+      state.activityDates.push(dateStr);
+      state.activityDates.sort();
+    }
+  }
+
+  function calculateCompletionStreak() {
+    const activeDaySet = new Set(Array.isArray(state.activityDates) ? state.activityDates : []);
+    state.tasks.forEach(t => {
+      if (t.completed && t.completedAt) {
+        activeDaySet.add(t.completedAt.split('T')[0]);
+      }
+    });
+
+    if (activeDaySet.size === 0) return 0;
+
+    const todayStr = getRelativeDate(0);
+    const yesterdayStr = getRelativeDate(-1);
+    let offset = activeDaySet.has(todayStr) ? 0 : (activeDaySet.has(yesterdayStr) ? -1 : null);
+    if (offset === null) return 0;
+
+    let streak = 0;
+    while (activeDaySet.has(getRelativeDate(offset))) {
+      streak++;
+      offset--;
+    }
+    return streak;
   }
 
   function getNextRecurrenceDate(baseDateStr, recurrence) {
@@ -2390,6 +2494,7 @@
         const parsed = parseNaturalTaskText(rawText);
         const finalTitle = parsed.title || rawText;
         const finalDate = dateInput.value || parsed.dueDate || '';
+        const finalTime = parsed.dueTime || '';
         const finalPriority = priorityInput.value !== 'medium' ? priorityInput.value : (parsed.priority || 'medium');
         const finalCategory = catInput.value !== 'general' ? catInput.value : (parsed.category || 'general');
         const finalTags = parsed.tags || [];
@@ -2398,6 +2503,7 @@
         Store.addTask({
           title: finalTitle,
           dueDate: finalDate,
+          dueTime: finalTime,
           priority: finalPriority,
           category: finalCategory,
           tags: finalTags,
