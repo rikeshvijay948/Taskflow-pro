@@ -2199,15 +2199,17 @@
     const tags = [];
 
     // Priority shortcuts: !urgent, !high, !medium, !low, !p1, !p2, !p3, !p4
-    if (/\b!(urgent|high|medium|low)\b/i.test(text)) {
-      const match = text.match(/\b!(urgent|high|medium|low)\b/i);
-      priority = match[1].toLowerCase();
-      text = text.replace(match[0], '');
-    } else if (/\b!p(1|2|3|4)\b/i.test(text)) {
-      const match = text.match(/\b!p([1-4])\b/i);
-      const pMap = { '1': 'urgent', '2': 'high', '3': 'medium', '4': 'low' };
-      priority = pMap[match[1]] || 'medium';
-      text = text.replace(match[0], '');
+    const priorityMatch = text.match(/(?:^|\s)(!(urgent|high|medium|low))\b/i);
+    if (priorityMatch) {
+      priority = priorityMatch[2].toLowerCase();
+      text = text.replace(priorityMatch[1], '');
+    } else {
+      const pNumMatch = text.match(/(?:^|\s)(!p([1-4]))\b/i);
+      if (pNumMatch) {
+        const pMap = { '1': 'urgent', '2': 'high', '3': 'medium', '4': 'low' };
+        priority = pMap[pNumMatch[2]] || 'medium';
+        text = text.replace(pNumMatch[1], '');
+      }
     }
 
     // Due Date keywords: today, tomorrow, tmrw, yesterday
@@ -2313,11 +2315,19 @@
     return streak;
   }
 
+  function formatIsoDateLocal(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
   function getNextRecurrenceDate(baseDateStr, recurrence) {
-    let base = new Date((baseDateStr || new Date().toISOString().split('T')[0]) + 'T00:00:00');
+    let base = new Date((baseDateStr || formatIsoDateLocal(new Date())) + 'T00:00:00');
     if (isNaN(base.getTime())) {
       base = new Date();
     }
+    base.setHours(0, 0, 0, 0);
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
@@ -2337,7 +2347,7 @@
       base.setMonth(base.getMonth() + 1);
     }
 
-    return base.toISOString().split('T')[0];
+    return formatIsoDateLocal(base);
   }
 
   function toggleTaskSelection(taskId) {
