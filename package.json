@@ -4,7 +4,8 @@
   "description": "Taskflow Pro — Advanced dynamic task & productivity management suite with multi-view boards and Pomodoro focus timer",
   "main": "app.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node tests/app.test.js"
   },
   "keywords": [
     "todo",

@@ -28,7 +28,10 @@ A responsive, feature-rich task and productivity management suite built with pur
   - Canvas confetti particle engine and Web Audio API synthesized sound effects.
 
 - **Smart Organization & Natural Language Parsing**:
-  - Smart Quick-Add bar that parses commands like `Team retrospective tomorrow #work !urgent`.
+  - Smart Quick-Add bar that parses dates, times, priorities, categories, tags, and recurrence (e.g. `Team retrospective tomorrow at 2:30pm #work !urgent every week`).
+  - Bulk Multi-Select toolbar (`Select` button) to batch-complete, reprioritize, or delete multiple tasks with single-step Undo.
+  - One-click task duplication for cloning recurring checklists and templates.
+  - Live daily completion streak counter in the sidebar productivity widget.
   - Dynamic Tags Cloud in sidebar with automatic frequency calculation and 1-click multi-tag filtering.
   - Interactive card tags with 1-click filter toggling and active state styling.
   - Color-coded project categories with real-time counters.
@@ -58,6 +61,11 @@ Double-click `index.html` to open directly in any modern browser.
 node server.js
 ```
 Then visit [http://localhost:3000](http://localhost:3000).
+
+### Running Automated Tests
+```bash
+npm test
+```
 
 ## 🛠️ Tech Stack
 - Vanilla JavaScript (ES6+)
