@@ -118,7 +118,9 @@
     soundEnabled: true,
     editingTaskId: null,
     undoStack: [],
-    modalSubtasks: []
+    modalSubtasks: [],
+    selectionMode: false,
+    selectedTaskIds: []
   };
 
   // --------------------------------------------------------------------------
@@ -364,6 +366,7 @@
         priority: taskData.priority || 'medium',
         category: taskData.category || 'general',
         tags: Array.isArray(taskData.tags) ? taskData.tags : parseTags(taskData.tags || ''),
+        recurrence: taskData.recurrence || 'none',
         completed: false,
         completedAt: null,
         starred: !!taskData.starred,
@@ -462,6 +465,75 @@
       state.tasks.forEach((t, idx) => (t.order = idx));
       this.save();
       AppRenderer.renderCurrentView();
+    },
+
+    bulkComplete(ids) {
+      if (!ids || ids.length === 0) return;
+      const idSet = new Set(ids);
+      let updated = 0;
+
+      this.pushUndoSnapshot();
+      state.tasks.forEach(task => {
+        if (!idSet.has(task.id)) return;
+        updated++;
+        if (task.recurrence && task.recurrence !== 'none') {
+          task.dueDate = getNextRecurrenceDate(task.dueDate, task.recurrence);
+          task.completed = false;
+          task.completedAt = null;
+          if (task.subtasks) task.subtasks.forEach(st => (st.completed = false));
+        } else {
+          task.completed = true;
+          task.completedAt = new Date().toISOString();
+        }
+      });
+
+      if (updated > 0) {
+        state.selectedTaskIds = [];
+        this.save(false);
+        SoundFX.play('complete');
+        ConfettiEngine.burst();
+        UI.showToast(`Updated ${updated} selected task${updated > 1 ? 's' : ''}!`, 'success', true);
+        AppRenderer.renderCurrentView();
+      }
+    },
+
+    bulkSetPriority(ids, priority) {
+      if (!ids || ids.length === 0 || !priority) return;
+      const idSet = new Set(ids);
+      let updated = 0;
+
+      this.pushUndoSnapshot();
+      state.tasks.forEach(task => {
+        if (idSet.has(task.id)) {
+          task.priority = priority;
+          updated++;
+        }
+      });
+
+      if (updated > 0) {
+        this.save(false);
+        SoundFX.play('add');
+        UI.showToast(`Set priority to ${priority.toUpperCase()} for ${updated} task${updated > 1 ? 's' : ''}`, 'success', true);
+        AppRenderer.renderCurrentView();
+      }
+    },
+
+    bulkDelete(ids) {
+      if (!ids || ids.length === 0) return;
+      const idSet = new Set(ids);
+      const beforeLen = state.tasks.length;
+      const remaining = state.tasks.filter(t => !idSet.has(t.id));
+      const deletedCount = beforeLen - remaining.length;
+
+      if (deletedCount > 0) {
+        this.pushUndoSnapshot();
+        state.tasks = remaining;
+        state.selectedTaskIds = [];
+        this.save(false);
+        SoundFX.play('delete');
+        UI.showToast(`Deleted ${deletedCount} task${deletedCount > 1 ? 's' : ''}`, 'info', true);
+        AppRenderer.renderCurrentView();
+      }
     },
 
     addCategory(name, color) {
@@ -785,20 +857,38 @@
     // Dynamic Task Card Node Builder
     // ------------------------------------------------------------------------
     createTaskCardElement(task) {
+      const isSelected = state.selectedTaskIds.includes(task.id);
       const card = document.createElement('div');
-      card.className = `task-card ${task.completed ? 'completed' : ''}`;
+      card.className = `task-card ${task.completed ? 'completed' : ''} ${state.selectionMode && isSelected ? 'is-selected' : ''}`;
       card.dataset.taskId = task.id;
-      card.setAttribute('draggable', 'true');
+      card.setAttribute('draggable', state.selectionMode ? 'false' : 'true');
 
       // Main Row
       const mainRow = document.createElement('div');
       mainRow.className = 'task-card-main';
 
-      // Drag Handle
-      const dragHandle = document.createElement('div');
-      dragHandle.className = 'drag-handle';
-      dragHandle.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/></svg>`;
-      mainRow.appendChild(dragHandle);
+      if (state.selectionMode) {
+        const selectCheck = document.createElement('input');
+        selectCheck.type = 'checkbox';
+        selectCheck.className = 'task-select-checkbox';
+        selectCheck.checked = isSelected;
+        selectCheck.setAttribute('aria-label', `Select ${task.title}`);
+        selectCheck.onclick = (e) => {
+          e.stopPropagation();
+          toggleTaskSelection(task.id);
+        };
+        mainRow.appendChild(selectCheck);
+
+        card.onclick = () => {
+          toggleTaskSelection(task.id);
+        };
+      } else {
+        // Drag Handle
+        const dragHandle = document.createElement('div');
+        dragHandle.className = 'drag-handle';
+        dragHandle.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/></svg>`;
+        mainRow.appendChild(dragHandle);
+      }
 
       // Checkbox container
       const checkContainer = document.createElement('div');
@@ -1004,6 +1094,10 @@
         listContainer.appendChild(createEmptyState('No tasks found', 'Create a new task or adjust your filters to see tasks here.'));
         this.container.appendChild(listContainer);
         return;
+      }
+
+      if (state.selectionMode) {
+        listContainer.appendChild(createBulkActionBar(filtered));
       }
 
       const todayStr = new Date().toISOString().split('T')[0];
@@ -2142,6 +2236,98 @@
     return base.toISOString().split('T')[0];
   }
 
+  function toggleTaskSelection(taskId) {
+    const idx = state.selectedTaskIds.indexOf(taskId);
+    if (idx === -1) {
+      state.selectedTaskIds.push(taskId);
+    } else {
+      state.selectedTaskIds.splice(idx, 1);
+    }
+    AppRenderer.renderCurrentView();
+  }
+
+  function setSelectionMode(enabled) {
+    state.selectionMode = !!enabled;
+    if (!state.selectionMode) {
+      state.selectedTaskIds = [];
+    }
+    const toggleBtn = document.getElementById('bulkSelectToggleBtn');
+    if (toggleBtn) {
+      toggleBtn.classList.toggle('active', state.selectionMode);
+    }
+    AppRenderer.renderCurrentView();
+  }
+
+  function createBulkActionBar(visibleTasks) {
+    const bar = document.createElement('div');
+    bar.className = 'bulk-action-bar';
+
+    const visibleIds = visibleTasks.map(t => t.id);
+    const selectedSet = new Set(state.selectedTaskIds);
+    const allVisibleSelected = visibleIds.length > 0 && visibleIds.every(id => selectedSet.has(id));
+
+    const info = document.createElement('div');
+    info.className = 'bulk-action-info';
+    info.innerHTML = `<span>☑️ <strong>${state.selectedTaskIds.length}</strong> selected</span>`;
+
+    const actions = document.createElement('div');
+    actions.className = 'bulk-action-buttons';
+
+    const selectAllBtn = document.createElement('button');
+    selectAllBtn.type = 'button';
+    selectAllBtn.className = 'bulk-btn';
+    selectAllBtn.textContent = allVisibleSelected ? 'Deselect All' : `Select All (${visibleIds.length})`;
+    selectAllBtn.onclick = () => {
+      state.selectedTaskIds = allVisibleSelected ? [] : [...visibleIds];
+      AppRenderer.renderCurrentView();
+    };
+    actions.appendChild(selectAllBtn);
+
+    if (state.selectedTaskIds.length > 0) {
+      const completeBtn = document.createElement('button');
+      completeBtn.type = 'button';
+      completeBtn.className = 'bulk-btn bulk-btn-success';
+      completeBtn.textContent = '✓ Complete';
+      completeBtn.onclick = () => Store.bulkComplete(state.selectedTaskIds);
+      actions.appendChild(completeBtn);
+
+      const prioritySelect = document.createElement('select');
+      prioritySelect.className = 'bulk-priority-select';
+      prioritySelect.setAttribute('aria-label', 'Set priority for selected tasks');
+      prioritySelect.innerHTML = `
+        <option value="">Set Priority...</option>
+        <option value="urgent">Urgent</option>
+        <option value="high">High</option>
+        <option value="medium">Medium</option>
+        <option value="low">Low</option>
+      `;
+      prioritySelect.onchange = (e) => {
+        if (e.target.value) {
+          Store.bulkSetPriority(state.selectedTaskIds, e.target.value);
+        }
+      };
+      actions.appendChild(prioritySelect);
+
+      const deleteBtn = document.createElement('button');
+      deleteBtn.type = 'button';
+      deleteBtn.className = 'bulk-btn bulk-btn-danger';
+      deleteBtn.textContent = '🗑 Delete';
+      deleteBtn.onclick = () => Store.bulkDelete(state.selectedTaskIds);
+      actions.appendChild(deleteBtn);
+    }
+
+    const doneBtn = document.createElement('button');
+    doneBtn.type = 'button';
+    doneBtn.className = 'bulk-btn';
+    doneBtn.textContent = 'Done';
+    doneBtn.onclick = () => setSelectionMode(false);
+    actions.appendChild(doneBtn);
+
+    bar.appendChild(info);
+    bar.appendChild(actions);
+    return bar;
+  }
+
   function createEmptyState(title, desc) {
     const el = document.createElement('div');
     el.className = 'empty-state';
@@ -2387,6 +2573,13 @@
       });
     }
 
+    const bulkSelectToggleBtn = document.getElementById('bulkSelectToggleBtn');
+    if (bulkSelectToggleBtn) {
+      bulkSelectToggleBtn.addEventListener('click', () => {
+        setSelectionMode(!state.selectionMode);
+      });
+    }
+
     // 11. Theme & Sound Toggles
     const themeBtn = document.getElementById('themeToggleBtn');
     if (themeBtn) {
@@ -2458,7 +2651,8 @@
 
     // 14. Keyboard Shortcuts Handler
     window.addEventListener('keydown', (e) => {
-      const inInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
+      const activeTag = document.activeElement && document.activeElement.tagName;
+      const inInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag);
 
       if (e.key === '/' && !inInput) {
         e.preventDefault();
@@ -2471,6 +2665,9 @@
         FocusTimer.openModal();
       } else if (e.key === 'Escape') {
         document.querySelectorAll('.modal-overlay.active').forEach(m => m.classList.remove('active'));
+        if (state.selectionMode) {
+          setSelectionMode(false);
+        }
         if (searchInput && document.activeElement === searchInput) {
           searchInput.value = '';
           state.searchQuery = '';
