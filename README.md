@@ -23,13 +23,16 @@ A responsive, feature-rich task and productivity management suite built with pur
   - Programmatic DOM lifecycle (`document.createElement`, `DocumentFragment`, dataset bindings).
   - Native HTML5 Drag & Drop reordering and board column moves.
   - Inline instant editing on double-click.
-  - Interactive subtasks checklist with dynamic progress calculation.
+  - Interactive subtasks checklist with dynamic progress calculation and inline quick subtask addition.
   - Toast notifications with progress timers and in-memory Undo stack.
+  - Quick per-task Pomodoro launcher button directly on active task cards.
   - Canvas confetti particle engine and Web Audio API synthesized sound effects.
 
 - **Smart Organization & Natural Language Parsing**:
   - Smart Quick-Add bar that parses dates, times, priorities, categories, tags, and recurrence (e.g. `Team retrospective tomorrow at 2:30pm #work !urgent every week`).
   - Bulk Multi-Select toolbar (`Select` button) to batch-complete, reprioritize, or delete multiple tasks with single-step Undo.
+  - One-click **Clear Completed** purge action with Undo recovery.
+  - Active filter pills bar (`Tag`, `Priority`, `Search`) with individual removal or 1-click **Clear all**.
   - One-click task duplication for cloning recurring checklists and templates.
   - Live daily completion streak counter in the sidebar productivity widget.
   - Dynamic Tags Cloud in sidebar with automatic frequency calculation and 1-click multi-tag filtering.

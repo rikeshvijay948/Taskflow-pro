@@ -189,7 +189,8 @@ function createTestEnvironment(initialStorage = {}) {
   const elementsById = {};
   const idList = [
     'viewContentArea', 'quickAddForm', 'quickTaskInput', 'quickTaskDate',
-    'quickTaskPriority', 'quickTaskCategory', 'activeViewHeading', 'activeViewSubtitle',
+    'quickTaskPriority', 'quickTaskCategory', 'priorityFilterSelect', 'globalSearchInput',
+    'activeViewHeading', 'activeViewSubtitle',
     'count-all', 'count-today', 'count-tomorrow', 'count-upcoming',
     'count-overdue', 'count-starred', 'count-completed',
     'categoriesListNav', 'tagsListNav', 'productivityPercent',
@@ -199,7 +200,7 @@ function createTestEnvironment(initialStorage = {}) {
     'taskModal', 'taskModalForm', 'modalTaskId', 'modalTaskTitle',
     'modalTaskDescription', 'modalTaskDueDate', 'modalTaskDueTime',
     'modalTaskPriority', 'modalTaskTags', 'modalTaskRecurrence',
-    'modalSubtasksList', 'focusTaskSelect', 'focusTimerClock',
+    'modalSubtasksList', 'focusModal', 'focusTaskSelect', 'focusTimerClock',
     'focusHeaderPill', 'focusProgressFill', 'focusSessionsCount', 'focusMinutesCount'
   ];
 
@@ -477,6 +478,90 @@ function runTests() {
 
     const updated = env.getTasks()[0];
     assert.strictEqual(updated.dueDate, todayStr);
+  });
+
+  test('supports inline quick subtask addition and Clear Completed with Undo', () => {
+    const env = createTestEnvironment();
+
+    // Add subtask inline on the first active card (demo-1 has 3 subtasks)
+    const firstCard = env.elementsById.viewContentArea.querySelector('.task-card');
+    const subInput = firstCard.querySelector('.inline-subtask-input');
+    const subBtn = firstCard.querySelector('.inline-subtask-btn');
+    assert.ok(subInput && subBtn, 'Inline subtask input and add button should exist');
+    subInput.value = 'Verify deployment checklist';
+    subBtn.click();
+
+    const afterSub = env.getTasks().find(t => t.id === 'demo-1');
+    assert.strictEqual(afterSub.subtasks.length, 4);
+    assert.strictEqual(afterSub.subtasks[3].title, 'Verify deployment checklist');
+
+    // Clear completed tasks (demo-2 is completed by default)
+    const clearCompBtn = env.elementsById.viewContentArea.querySelector('.btn-clear-completed');
+    assert.ok(clearCompBtn, 'Clear Completed button should render in Completed group');
+    clearCompBtn.click();
+    assert.strictEqual(env.getTasks().some(t => t.completed), false);
+
+    // Undo restores cleared completed task
+    env.sandbox.window.dispatchEvent({ type: 'keydown', key: 'z', ctrlKey: true });
+    assert.strictEqual(env.getTasks().some(t => t.completed), true);
+  });
+
+  test('displays active filter pills bar and supports launching focus timer per task', () => {
+    const env = createTestEnvironment();
+
+    // Filter by tag and priority
+    const tagChip = env.elementsById.viewContentArea.querySelector('.badge-tag');
+    assert.ok(tagChip, 'Task card should show tag badge');
+    tagChip.click();
+
+    env.elementsById.priorityFilterSelect.dispatchEvent({ type: 'change', target: { value: 'urgent' } });
+
+    const filtersBar = env.elementsById.viewContentArea.querySelector('.active-filters-bar');
+    assert.ok(filtersBar, 'Active filters bar should render');
+    assert.strictEqual(filtersBar.querySelectorAll('.active-filter-pill').length, 2);
+
+    const clearAllBtn = filtersBar.querySelector('.btn-clear-filters');
+    assert.ok(clearAllBtn, 'Clear all filters button should appear with 2+ filters');
+    clearAllBtn.click();
+    assert.strictEqual(env.elementsById.viewContentArea.querySelector('.active-filters-bar'), null);
+
+    // Quick task focus launcher pre-selects the task and opens focus modal
+    const firstCard = env.elementsById.viewContentArea.querySelector('.task-card');
+    const focusBtn = firstCard.querySelector('[title="Focus on this task"]');
+    assert.ok(focusBtn, 'Quick focus button should exist on uncompleted task card');
+    focusBtn.click();
+
+    assert.ok(env.elementsById.focusModal.classList.contains('active'));
+    assert.strictEqual(env.elementsById.focusTaskSelect.value, 'demo-1');
+  });
+
+  test('server handles /health, bad URIs, and prevents path traversal', () => {
+    const { createAppServer } = require('../server');
+    const server = createAppServer();
+
+    function invoke(url) {
+      let status = 0;
+      let headers = {};
+      let body = '';
+      server.emit('request', { url }, {
+        writeHead(code, hdrs) {
+          status = code;
+          headers = hdrs || {};
+        },
+        end(chunk = '') {
+          body += chunk;
+        }
+      });
+      return { status, headers, body };
+    }
+
+    const health = invoke('/health');
+    assert.strictEqual(health.status, 200);
+    assert.strictEqual(JSON.parse(health.body).status, 'ok');
+
+    assert.strictEqual(invoke('/%ZZ').status, 400);
+    assert.strictEqual(invoke('/../../etc/passwd').status, 403);
+    assert.strictEqual(invoke('/.git/config').status, 403);
   });
 
   console.log(`\n✅ All ${passed} tests passed!`);
