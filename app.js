@@ -496,6 +496,43 @@
       }
     },
 
+    addSubtask(taskId, title) {
+      const cleanTitle = (title || '').trim();
+      if (!cleanTitle) return null;
+      const task = state.tasks.find(t => t.id === taskId);
+      if (!task) return null;
+
+      if (!Array.isArray(task.subtasks)) task.subtasks = [];
+      const newSubtask = {
+        id: 'st-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+        title: cleanTitle,
+        completed: false
+      };
+      task.subtasks.push(newSubtask);
+      this.save();
+      SoundFX.play('add');
+      AppRenderer.renderCurrentView();
+      return newSubtask;
+    },
+
+    clearCompleted() {
+      const completedCount = state.tasks.filter(t => t.completed).length;
+      if (completedCount === 0) {
+        UI.showToast('No completed tasks to clear', 'info');
+        return 0;
+      }
+
+      this.pushUndoSnapshot();
+      state.tasks = state.tasks.filter(t => !t.completed);
+      const remainingSet = new Set(state.tasks.map(t => t.id));
+      state.selectedTaskIds = state.selectedTaskIds.filter(id => remainingSet.has(id));
+      this.save(false);
+      SoundFX.play('delete');
+      UI.showToast(`Cleared ${completedCount} completed task${completedCount > 1 ? 's' : ''}`, 'info', true);
+      AppRenderer.renderCurrentView();
+      return completedCount;
+    },
+
     reorderTasks(sourceIndex, targetIndex) {
       if (sourceIndex === targetIndex) return;
       const movedItem = state.tasks.splice(sourceIndex, 1)[0];
@@ -1131,6 +1168,38 @@
           subtasksBox.appendChild(stItem);
         });
 
+        if (!task.completed && !state.selectionMode) {
+          const quickSubRow = document.createElement('div');
+          quickSubRow.className = 'inline-subtask-row';
+
+          const quickSubInput = document.createElement('input');
+          quickSubInput.type = 'text';
+          quickSubInput.className = 'inline-subtask-input';
+          quickSubInput.placeholder = '+ Add subtask...';
+          quickSubInput.setAttribute('aria-label', 'Quick add subtask');
+          quickSubInput.onclick = (e) => e.stopPropagation();
+          quickSubInput.onkeydown = (e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              e.stopPropagation();
+              Store.addSubtask(task.id, quickSubInput.value);
+            }
+          };
+
+          const quickSubBtn = document.createElement('button');
+          quickSubBtn.type = 'button';
+          quickSubBtn.className = 'inline-subtask-btn';
+          quickSubBtn.textContent = 'Add';
+          quickSubBtn.onclick = (e) => {
+            e.stopPropagation();
+            Store.addSubtask(task.id, quickSubInput.value);
+          };
+
+          quickSubRow.appendChild(quickSubInput);
+          quickSubRow.appendChild(quickSubBtn);
+          subtasksBox.appendChild(quickSubRow);
+        }
+
         card.appendChild(subtasksBox);
       }
 
@@ -1194,7 +1263,7 @@
           { title: 'Overdue', tasks: overdueTasks, isOverdue: true },
           { title: 'Today', tasks: todayTasks },
           { title: 'Upcoming & Other', tasks: upcomingTasks },
-          { title: 'Completed', tasks: completedTasks }
+          { title: 'Completed', tasks: completedTasks, isCompleted: true }
         ];
 
         groups.forEach(grp => {
@@ -1210,6 +1279,16 @@
               </span>
               <span class="task-group-count">${grp.tasks.length}</span>
             `;
+
+            if (grp.isCompleted) {
+              const clearBtn = document.createElement('button');
+              clearBtn.type = 'button';
+              clearBtn.className = 'btn-clear-completed';
+              clearBtn.textContent = 'Clear Completed';
+              clearBtn.onclick = () => Store.clearCompleted();
+              header.appendChild(clearBtn);
+            }
+
             groupEl.appendChild(header);
 
             grp.tasks.forEach(task => {
@@ -1220,6 +1299,19 @@
           }
         });
       } else {
+        if (state.activeFilter === 'completed' && filtered.length > 0) {
+          const completedBar = document.createElement('div');
+          completedBar.className = 'completed-toolbar';
+          completedBar.innerHTML = `<span style="font-size: 0.85rem; color: var(--text-secondary);">Showing ${filtered.length} completed task${filtered.length > 1 ? 's' : ''}</span>`;
+          const clearBtn = document.createElement('button');
+          clearBtn.type = 'button';
+          clearBtn.className = 'btn-clear-completed';
+          clearBtn.textContent = `Clear Completed (${filtered.length})`;
+          clearBtn.onclick = () => Store.clearCompleted();
+          completedBar.appendChild(clearBtn);
+          listContainer.appendChild(completedBar);
+        }
+
         filtered.forEach(task => {
           listContainer.appendChild(this.createTaskCardElement(task));
         });
