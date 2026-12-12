@@ -1106,6 +1106,19 @@
       };
       actions.appendChild(starBtn);
 
+      // Quick Focus Timer button (active tasks)
+      if (!task.completed) {
+        const focusBtn = document.createElement('button');
+        focusBtn.className = 'task-action-btn';
+        focusBtn.title = 'Focus on this task';
+        focusBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`;
+        focusBtn.onclick = (e) => {
+          e.stopPropagation();
+          FocusTimer.openModal(task.id);
+        };
+        actions.appendChild(focusBtn);
+      }
+
       // Edit button
       const editBtn = document.createElement('button');
       editBtn.className = 'task-action-btn';
@@ -1214,6 +1227,11 @@
       const filtered = getFilteredTasks();
       const listContainer = document.createElement('div');
       listContainer.className = 'tasks-container';
+
+      const activeFiltersBar = createActiveFiltersBar();
+      if (activeFiltersBar) {
+        listContainer.appendChild(activeFiltersBar);
+      }
 
       if (filtered.length === 0) {
         listContainer.appendChild(createEmptyState('No tasks found', 'Create a new task or adjust your filters to see tasks here.'));
@@ -2224,10 +2242,10 @@
       }
     },
 
-    openModal() {
+    openModal(preselectTaskId = null) {
       const taskSelect = document.getElementById('focusTaskSelect');
       if (taskSelect) {
-        const currVal = taskSelect.value;
+        const currVal = preselectTaskId || taskSelect.value;
         taskSelect.innerHTML = '<option value="">-- General Focus Session --</option>';
         state.tasks.filter(t => !t.completed).forEach(t => {
           const opt = document.createElement('option');
@@ -2531,6 +2549,79 @@
 
     bar.appendChild(info);
     bar.appendChild(actions);
+    return bar;
+  }
+
+  function createActiveFiltersBar() {
+    const filters = [];
+    if (state.activeTag) {
+      filters.push({
+        label: `Tag: #${state.activeTag}`,
+        clear: () => {
+          state.activeTag = null;
+          AppRenderer.renderSidebarTags();
+        }
+      });
+    }
+    if (state.priorityFilter && state.priorityFilter !== 'all') {
+      filters.push({
+        label: `Priority: ${state.priorityFilter.toUpperCase()}`,
+        clear: () => {
+          state.priorityFilter = 'all';
+          const sel = document.getElementById('priorityFilterSelect');
+          if (sel) sel.value = 'all';
+        }
+      });
+    }
+    if (state.searchQuery && state.searchQuery.trim()) {
+      filters.push({
+        label: `Search: "${state.searchQuery.trim()}"`,
+        clear: () => {
+          state.searchQuery = '';
+          const searchEl = document.getElementById('globalSearchInput');
+          if (searchEl) searchEl.value = '';
+        }
+      });
+    }
+
+    if (filters.length === 0) return null;
+
+    const bar = document.createElement('div');
+    bar.className = 'active-filters-bar';
+
+    filters.forEach(f => {
+      const pill = document.createElement('span');
+      pill.className = 'active-filter-pill';
+
+      const textSpan = document.createElement('span');
+      textSpan.textContent = f.label;
+      pill.appendChild(textSpan);
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'active-filter-remove';
+      removeBtn.setAttribute('aria-label', `Clear ${f.label}`);
+      removeBtn.innerHTML = '&times;';
+      removeBtn.onclick = () => {
+        f.clear();
+        AppRenderer.renderCurrentView();
+      };
+      pill.appendChild(removeBtn);
+      bar.appendChild(pill);
+    });
+
+    if (filters.length > 1) {
+      const clearAllBtn = document.createElement('button');
+      clearAllBtn.type = 'button';
+      clearAllBtn.className = 'btn-clear-filters';
+      clearAllBtn.textContent = 'Clear all';
+      clearAllBtn.onclick = () => {
+        filters.forEach(f => f.clear());
+        AppRenderer.renderCurrentView();
+      };
+      bar.appendChild(clearAllBtn);
+    }
+
     return bar;
   }
 

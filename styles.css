@@ -1326,6 +1326,55 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   max-width: 1000px;
 }
 
+/* Active Filters Bar */
+.active-filters-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+  max-width: 1000px;
+}
+
+.active-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  background: var(--accent-primary-light);
+  border: 1px solid rgba(79, 70, 229, 0.25);
+  color: var(--accent-primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.active-filter-remove {
+  font-size: 0.95rem;
+  line-height: 1;
+  color: var(--accent-primary);
+  opacity: 0.8;
+}
+
+.active-filter-remove:hover {
+  opacity: 1;
+}
+
+.btn-clear-filters {
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  background: var(--bg-surface-hover);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.btn-clear-filters:hover {
+  background: var(--bg-surface-active);
+  color: var(--text-primary);
+}
+
 /* Empty State */
 .empty-state {
   display: flex;
