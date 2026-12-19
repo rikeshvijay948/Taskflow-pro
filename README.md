@@ -6,17 +6,17 @@ A responsive, feature-rich task and productivity management suite built with pur
 
 - **Multi-View System**:
   - **List View**: Grouped task management (Overdue, Today, Upcoming, Completed) with priority badges, custom tags, and inline checklist counters.
-  - **Kanban Board**: Drag-and-drop workflow across *To Do*, *In Progress*, and *Done* columns.
+  - **Kanban Board**: Drag-and-drop workflow across *To Do*, *In Progress*, and *Done* columns with explicit status persistence.
   - **Interactive Calendar View**: Month calendar with day chips, overdue alerts, and direct click-to-add scheduling.
   - **Eisenhower Priority Matrix**: 4-quadrant decision matrix (*Urgent & Important*, *Important Not Urgent*, *Urgent Not Important*, *Low Priority*).
-  - **Productivity Analytics & Stats**: Completion rate gauge, active workload statistics, category distribution, and priority breakdowns.
+  - **Productivity Analytics & Stats**: Completion rate gauge, active workload statistics, daily Pomodoro focus totals, category distribution, and priority breakdowns.
 
 - **Integrated Pomodoro Focus Timer**:
   - Customizable intervals: *Focus (25m)*, *Short Break (5m)*, *Long Break (15m)*.
   - Active task linking to focus sessions.
   - Live progress countdown in UI, header pill, and browser tab title.
   - Harmonic chime notifications and celebration confetti upon completion.
-  - Daily session tracker (🍅) and total focus minutes persistence.
+  - Daily session tracker (🍅), per-task focus time badges, and total focus minutes persistence.
   - Global keyboard shortcut: Press <kbd>F</kbd> anytime to open the focus timer.
 
 - **Dynamic DOM Manipulation Engine**:
@@ -30,7 +30,7 @@ A responsive, feature-rich task and productivity management suite built with pur
 
 - **Smart Organization & Natural Language Parsing**:
   - Smart Quick-Add bar that parses dates, times, priorities, categories, tags, and recurrence (e.g. `Team retrospective tomorrow at 2:30pm #work !urgent every week`).
-  - Bulk Multi-Select toolbar (`Select` button) to batch-complete, reprioritize, or delete multiple tasks with single-step Undo.
+  - Bulk Multi-Select toolbar (`Select` button) to batch-complete, reprioritize, move categories, or delete multiple tasks with single-step Undo.
   - One-click **Clear Completed** purge action with Undo recovery.
   - Active filter pills bar (`Tag`, `Priority`, `Search`) with individual removal or 1-click **Clear all**.
   - One-click task duplication for cloning recurring checklists and templates.

@@ -201,7 +201,8 @@ function createTestEnvironment(initialStorage = {}) {
     'modalTaskDescription', 'modalTaskDueDate', 'modalTaskDueTime',
     'modalTaskPriority', 'modalTaskTags', 'modalTaskRecurrence',
     'modalSubtasksList', 'focusModal', 'focusTaskSelect', 'focusTimerClock',
-    'focusHeaderPill', 'focusProgressFill', 'focusSessionsCount', 'focusMinutesCount'
+    'focusHeaderPill', 'focusProgressFill', 'focusSessionsCount', 'focusMinutesCount',
+    'focusStartBtn', 'focusStartBtnText', 'focusStartIcon', 'focusTimerStatus', 'focusTimerToggleBtn'
   ];
 
   idList.forEach(id => {
@@ -214,6 +215,15 @@ function createTestEnvironment(initialStorage = {}) {
   const windowListeners = {};
   const createdDownloads = [];
   const blobs = [];
+  const intervals = {};
+  let nextIntervalId = 1;
+
+  const segmentedBtns = ['list', 'kanban', 'calendar', 'matrix', 'analytics'].map(view => {
+    const btn = createMockElement('button');
+    btn.className = view === 'list' ? 'segmented-btn active' : 'segmented-btn';
+    btn.dataset.view = view;
+    return btn;
+  });
 
   const localStorageMock = {
     _data: { ...initialStorage },
@@ -241,8 +251,14 @@ function createTestEnvironment(initialStorage = {}) {
     parseInt,
     setTimeout: () => 0,
     clearTimeout: () => {},
-    setInterval: () => 0,
-    clearInterval: () => {},
+    setInterval: (fn) => {
+      const id = nextIntervalId++;
+      intervals[id] = fn;
+      return id;
+    },
+    clearInterval: (id) => {
+      delete intervals[id];
+    },
     requestAnimationFrame: () => 0,
     Blob: class MockBlob {
       constructor(parts, opts) {
@@ -279,7 +295,8 @@ function createTestEnvironment(initialStorage = {}) {
       getElementById(id) {
         return elementsById[id] || null;
       },
-      querySelectorAll() {
+      querySelectorAll(selector) {
+        if (selector === '.segmented-btn') return segmentedBtns;
         return [];
       },
       createElement(tag) {
@@ -306,6 +323,8 @@ function createTestEnvironment(initialStorage = {}) {
   return {
     sandbox,
     elementsById,
+    segmentedBtns,
+    intervals,
     localStorage: localStorageMock,
     blobs,
     createdDownloads,
@@ -562,6 +581,76 @@ function runTests() {
     assert.strictEqual(invoke('/%ZZ').status, 400);
     assert.strictEqual(invoke('/../../etc/passwd').status, 403);
     assert.strictEqual(invoke('/.git/config').status, 403);
+  });
+
+  test('supports bulk category move with Undo recovery', () => {
+    const env = createTestEnvironment();
+    env.elementsById.bulkSelectToggleBtn.click();
+
+    const selectAllBtn = env.elementsById.viewContentArea.querySelector('.bulk-action-bar').querySelector('.bulk-btn');
+    selectAllBtn.click();
+
+    const categorySelect = env.elementsById.viewContentArea.querySelector('.bulk-category-select');
+    assert.ok(categorySelect, 'Bulk category selector should render when tasks are selected');
+    categorySelect.dispatchEvent({ type: 'change', target: { value: 'personal' } });
+
+    assert.ok(env.getTasks().every(t => t.category === 'personal'));
+
+    env.sandbox.window.dispatchEvent({ type: 'keydown', key: 'z', ctrlKey: true });
+    assert.strictEqual(env.getTasks()[0].category, 'work', 'Ctrl+Z should restore prior categories');
+  });
+
+  test('Kanban board supports moving tasks without subtasks into In Progress and Done', () => {
+    const env = createTestEnvironment();
+    env.segmentedBtns[1].click(); // switch to kanban
+
+    const columns = env.elementsById.viewContentArea.querySelectorAll('.kanban-column-body');
+    assert.strictEqual(columns.length, 3);
+
+    const inProgressCol = columns.find(c => c.dataset.columnId === 'inprogress');
+    assert.ok(inProgressCol, 'In Progress column should exist');
+
+    // demo-4 has no subtasks and starts in To Do; drop onto In Progress
+    inProgressCol.dispatchEvent({
+      type: 'drop',
+      dataTransfer: { getData: () => 'demo-4' }
+    });
+
+    const movedTask = env.getTasks().find(t => t.id === 'demo-4');
+    assert.strictEqual(movedTask.status, 'inprogress');
+    assert.strictEqual(movedTask.completed, false);
+
+    const refreshedInProgress = env.elementsById.viewContentArea
+      .querySelectorAll('.kanban-column-body')
+      .find(c => c.dataset.columnId === 'inprogress');
+    assert.ok(refreshedInProgress.querySelectorAll('.task-card').some(c => c.dataset.taskId === 'demo-4'));
+  });
+
+  test('tracks focus minutes on linked tasks and summarizes focus metrics in Analytics view', () => {
+    const env = createTestEnvironment();
+    const firstCard = env.elementsById.viewContentArea.querySelector('.task-card');
+    firstCard.querySelector('[title="Focus on this task"]').click();
+    assert.strictEqual(env.elementsById.focusTaskSelect.value, 'demo-1');
+
+    env.elementsById.focusStartBtn.click();
+    const tickFn = Object.values(env.intervals)[0];
+    assert.ok(typeof tickFn === 'function', 'Focus interval callback should be registered');
+
+    for (let i = 0; i <= 25 * 60; i++) {
+      tickFn();
+    }
+
+    const updatedTask = env.getTasks().find(t => t.id === 'demo-1');
+    assert.strictEqual(updatedTask.focusMinutes, 25);
+
+    const focusBadge = env.elementsById.viewContentArea.querySelector('.badge-focus-time');
+    assert.ok(focusBadge, 'Focus badge should appear on the task card');
+    assert.strictEqual(focusBadge.textContent, '🍅 25m');
+
+    env.segmentedBtns[4].click(); // switch to analytics
+    const statsGrid = env.elementsById.viewContentArea.querySelector('.stats-grid');
+    assert.ok(statsGrid.innerHTML.includes('Focus Today'));
+    assert.ok(statsGrid.innerHTML.includes('1 session completed'));
   });
 
   console.log(`\n✅ All ${passed} tests passed!`);
