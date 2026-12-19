@@ -588,15 +588,15 @@
       }
     },
 
-    bulkSetPriority(ids, priority) {
-      if (!ids || ids.length === 0 || !priority) return;
+    bulkUpdateField(ids, field, value, toastMsg) {
+      if (!ids || ids.length === 0 || !value) return;
       const idSet = new Set(ids);
       let updated = 0;
 
       this.pushUndoSnapshot();
       state.tasks.forEach(task => {
         if (idSet.has(task.id)) {
-          task.priority = priority;
+          task[field] = value;
           updated++;
         }
       });
@@ -604,9 +604,28 @@
       if (updated > 0) {
         this.save(false);
         SoundFX.play('add');
-        UI.showToast(`Set priority to ${priority.toUpperCase()} for ${updated} task${updated > 1 ? 's' : ''}`, 'success', true);
+        UI.showToast(toastMsg(updated), 'success', true);
         AppRenderer.renderCurrentView();
       }
+    },
+
+    bulkSetPriority(ids, priority) {
+      this.bulkUpdateField(
+        ids,
+        'priority',
+        priority,
+        n => `Set priority to ${priority.toUpperCase()} for ${n} task${n > 1 ? 's' : ''}`
+      );
+    },
+
+    bulkSetCategory(ids, categoryId) {
+      const catName = getCategoryName(categoryId);
+      this.bulkUpdateField(
+        ids,
+        'category',
+        categoryId,
+        n => `Moved ${n} task${n > 1 ? 's' : ''} to ${catName}`
+      );
     },
 
     bulkDelete(ids) {
@@ -1111,6 +1130,14 @@
         metaRow.appendChild(subBadge);
       }
 
+      // Focus minutes logged badge
+      if (task.focusMinutes && task.focusMinutes > 0) {
+        const focusBadge = document.createElement('span');
+        focusBadge.className = 'task-badge badge-focus-time';
+        focusBadge.textContent = `🍅 ${task.focusMinutes}m`;
+        metaRow.appendChild(focusBadge);
+      }
+
       body.appendChild(metaRow);
       mainRow.appendChild(body);
 
@@ -1611,6 +1638,11 @@
           <div class="stat-card-header"><span>Categories</span> 🏷️</div>
           <div class="stat-value">${state.categories.length}</div>
           <div class="stat-label">Active workspaces</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-card-header"><span>Focus Today</span> 🍅</div>
+          <div class="stat-value">${FocusTimer.totalMinutesFocused}m</div>
+          <div class="stat-label">${FocusTimer.sessionsToday} session${FocusTimer.sessionsToday === 1 ? '' : 's'} completed</div>
         </div>
       `;
       viewWrapper.appendChild(statsGrid);
@@ -2227,6 +2259,10 @@
         if (selectedTaskId) {
           const task = state.tasks.find(t => t.id === selectedTaskId);
           if (task) {
+            const sessionMins = Math.round(this.duration / 60);
+            task.focusMinutes = (task.focusMinutes || 0) + sessionMins;
+            Store.save(false);
+            AppRenderer.renderCurrentView();
             UI.showToast(`🎯 Focus session finished for "${task.title.slice(0, 20)}"!`, 'success');
           }
         } else {
@@ -2559,6 +2595,26 @@
         }
       };
       actions.appendChild(prioritySelect);
+
+      const categorySelect = document.createElement('select');
+      categorySelect.className = 'bulk-priority-select bulk-category-select';
+      categorySelect.setAttribute('aria-label', 'Move selected tasks to category');
+      const catDefaultOpt = document.createElement('option');
+      catDefaultOpt.value = '';
+      catDefaultOpt.textContent = 'Move Category...';
+      categorySelect.appendChild(catDefaultOpt);
+      state.categories.forEach(cat => {
+        const opt = document.createElement('option');
+        opt.value = cat.id;
+        opt.textContent = cat.name;
+        categorySelect.appendChild(opt);
+      });
+      categorySelect.onchange = (e) => {
+        if (e.target.value) {
+          Store.bulkSetCategory(state.selectedTaskIds, e.target.value);
+        }
+      };
+      actions.appendChild(categorySelect);
 
       const deleteBtn = document.createElement('button');
       deleteBtn.type = 'button';
