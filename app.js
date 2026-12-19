@@ -25,10 +25,21 @@
     { id: 'health', name: 'Health', color: '#ec4899' },
   ];
 
+  function formatIsoDateLocal(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
   function getRelativeDate(offsetDays) {
     const d = new Date();
     d.setDate(d.getDate() + offsetDays);
-    return d.toISOString().split('T')[0];
+    return formatIsoDateLocal(d);
+  }
+
+  function getTodayIso() {
+    return getRelativeDate(0);
   }
 
   const INITIAL_DEMO_TASKS = [
@@ -36,7 +47,7 @@
       id: 'demo-1',
       title: 'Review Project Roadmap & Sprint Backlog',
       description: 'Align with the design and engineering teams on quarterly deliverables.',
-      dueDate: new Date().toISOString().split('T')[0],
+      dueDate: getTodayIso(),
       dueTime: '11:00',
       priority: 'urgent',
       category: 'work',
@@ -56,7 +67,7 @@
       id: 'demo-2',
       title: 'Complete 30-minute cardio & stretch workout',
       description: 'Morning HIIT or jogging session followed by hydration.',
-      dueDate: new Date().toISOString().split('T')[0],
+      dueDate: getTodayIso(),
       dueTime: '07:30',
       priority: 'high',
       category: 'health',
@@ -404,6 +415,7 @@
 
       task.completed = !task.completed;
       task.completedAt = task.completed ? new Date().toISOString() : null;
+      task.status = task.completed ? 'done' : 'todo';
 
       if (task.completed) {
         recordDailyCompletion();
@@ -416,6 +428,7 @@
           const nextDueDate = getNextRecurrenceDate(task.dueDate, task.recurrence);
           task.completed = false;
           task.completedAt = null;
+          task.status = 'todo';
           task.dueDate = nextDueDate;
           if (task.subtasks) {
             task.subtasks.forEach(st => st.completed = false);
@@ -468,6 +481,7 @@
         id: 'task-' + baseTime + '-' + Math.random().toString(36).substr(2, 5),
         title: `${source.title} (Copy)`,
         completed: false,
+        status: 'todo',
         completedAt: null,
         tags: [...(source.tags || [])],
         subtasks: clonedSubtasks,
@@ -655,9 +669,18 @@
   // --------------------------------------------------------------------------
   // 5. Querying & Filtering Engine
   // --------------------------------------------------------------------------
+  function getTaskKanbanColumn(task) {
+    if (task.completed) return 'done';
+    if (task.status === 'inprogress' || task.status === 'todo') return task.status;
+    if (task.subtasks && task.subtasks.some(st => st.completed) && task.subtasks.some(st => !st.completed)) {
+      return 'inprogress';
+    }
+    return 'todo';
+  }
+
   function getFilteredTasks() {
     let result = [...state.tasks];
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = getTodayIso();
     const tomorrowStr = getRelativeDate(1);
 
     // 1. Navigation Filter
@@ -787,7 +810,7 @@
     },
 
     updateSidebarCounts() {
-      const todayStr = new Date().toISOString().split('T')[0];
+      const todayStr = getTodayIso();
       const tomorrowStr = getRelativeDate(1);
 
       const counts = {
@@ -1037,7 +1060,7 @@
       // Due Date Badge
       if (task.dueDate) {
         const dateBadge = document.createElement('span');
-        const todayStr = new Date().toISOString().split('T')[0];
+        const todayStr = getTodayIso();
         const isOverdue = task.dueDate < todayStr && !task.completed;
         const isToday = task.dueDate === todayStr;
 
@@ -1243,7 +1266,7 @@
         listContainer.appendChild(createBulkActionBar(filtered));
       }
 
-      const todayStr = new Date().toISOString().split('T')[0];
+      const todayStr = getTodayIso();
       const overdueTasks = filtered.filter(t => t.dueDate && t.dueDate < todayStr && !t.completed);
 
       // Overdue Reschedule Banner
@@ -1347,13 +1370,13 @@
       board.className = 'kanban-board';
 
       const columns = [
-        { id: 'todo', title: 'To Do', icon: '📋', filter: t => !t.completed && (!t.subtasks || t.subtasks.every(st => !st.completed)) },
-        { id: 'inprogress', title: 'In Progress', icon: '⏳', filter: t => !t.completed && t.subtasks && t.subtasks.some(st => st.completed) && t.subtasks.some(st => !st.completed) },
-        { id: 'done', title: 'Completed', icon: '✅', filter: t => t.completed }
+        { id: 'todo', title: 'To Do', icon: '📋' },
+        { id: 'inprogress', title: 'In Progress', icon: '⏳' },
+        { id: 'done', title: 'Completed', icon: '✅' }
       ];
 
       columns.forEach(col => {
-        const colTasks = filtered.filter(col.filter);
+        const colTasks = filtered.filter(t => getTaskKanbanColumn(t) === col.id);
         const colEl = document.createElement('div');
         colEl.className = 'kanban-column';
         colEl.dataset.columnId = col.id;
@@ -1424,7 +1447,7 @@
       const firstDay = new Date(currentYear, currentMonth, 1).getDay();
       const totalDays = new Date(currentYear, currentMonth + 1, 0).getDate();
       const prevMonthDays = new Date(currentYear, currentMonth, 0).getDate();
-      const todayIso = new Date().toISOString().split('T')[0];
+      const todayIso = getTodayIso();
 
       for (let i = firstDay - 1; i >= 0; i--) {
         const cell = document.createElement('div');
@@ -1752,11 +1775,23 @@
         const taskId = e.dataTransfer.getData('text/plain') || this.draggedTaskId;
         if (!taskId) return;
 
+        const targetTask = state.tasks.find(t => t.id === taskId);
+        if (!targetTask) return;
+
         if (columnId === 'done') {
-          Store.updateTask(taskId, { completed: true, completedAt: new Date().toISOString() });
-          SoundFX.play('complete');
+          if (targetTask.recurrence && targetTask.recurrence !== 'none') {
+            Store.toggleTaskCompletion(taskId);
+          } else {
+            recordDailyCompletion();
+            Store.updateTask(taskId, { completed: true, status: 'done', completedAt: new Date().toISOString() });
+            SoundFX.play('complete');
+          }
         } else {
-          Store.updateTask(taskId, { completed: false, completedAt: null });
+          Store.updateTask(taskId, {
+            completed: false,
+            status: columnId === 'inprogress' ? 'inprogress' : 'todo',
+            completedAt: null
+          });
           SoundFX.play('add');
         }
       });
@@ -1863,7 +1898,7 @@
         if (task && task.dueDate) {
           dateInput.value = task.dueDate;
         } else if (state.activeFilter === 'today') {
-          dateInput.value = new Date().toISOString().split('T')[0];
+          dateInput.value = getTodayIso();
         } else if (state.activeFilter === 'tomorrow') {
           dateInput.value = getRelativeDate(1);
         }
@@ -1928,7 +1963,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `taskflow-backup-${new Date().toISOString().split('T')[0]}.json`;
+      a.download = `taskflow-backup-${getTodayIso()}.json`;
       a.click();
       URL.revokeObjectURL(url);
       UI.showToast('JSON backup downloaded!', 'success');
@@ -1953,14 +1988,14 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `taskflow-tasks-${new Date().toISOString().split('T')[0]}.csv`;
+      a.download = `taskflow-tasks-${getTodayIso()}.csv`;
       a.click();
       URL.revokeObjectURL(url);
       UI.showToast('CSV export downloaded!', 'success');
     },
 
     exportMarkdown() {
-      const todayStr = new Date().toISOString().split('T')[0];
+      const todayStr = getTodayIso();
       const total = state.tasks.length;
       const completed = state.tasks.filter(t => t.completed).length;
       const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
@@ -2049,7 +2084,7 @@
     init() {
       try {
         const saved = JSON.parse(localStorage.getItem(STORAGE_KEY_POMODORO) || '{}');
-        const todayStr = new Date().toISOString().split('T')[0];
+        const todayStr = getTodayIso();
         if (saved.date === todayStr) {
           this.sessionsToday = saved.sessionsToday || 0;
           this.totalMinutesFocused = saved.totalMinutesFocused || 0;
@@ -2066,7 +2101,7 @@
 
     saveStats() {
       try {
-        const todayStr = new Date().toISOString().split('T')[0];
+        const todayStr = getTodayIso();
         localStorage.setItem(STORAGE_KEY_POMODORO, JSON.stringify({
           date: todayStr,
           sessionsToday: this.sessionsToday,
@@ -2284,7 +2319,7 @@
 
   function formatDateDisplay(isoDateStr) {
     if (!isoDateStr) return '';
-    const today = new Date().toISOString().split('T')[0];
+    const today = getTodayIso();
     const tomorrow = getRelativeDate(1);
     const yesterday = getRelativeDate(-1);
 
@@ -2324,7 +2359,7 @@
 
     // Due Date keywords: today, tomorrow, tmrw, yesterday
     if (/\b(today)\b/i.test(text)) {
-      dueDate = new Date().toISOString().split('T')[0];
+      dueDate = getTodayIso();
       text = text.replace(/\b(today)\b/i, '');
     } else if (/\b(tomorrow|tmrw)\b/i.test(text)) {
       dueDate = getRelativeDate(1);
@@ -2393,7 +2428,7 @@
     };
   }
 
-  function recordDailyCompletion(dateStr = new Date().toISOString().split('T')[0]) {
+  function recordDailyCompletion(dateStr = getTodayIso()) {
     if (!dateStr) return;
     if (!Array.isArray(state.activityDates)) state.activityDates = [];
     if (!state.activityDates.includes(dateStr)) {
@@ -2406,7 +2441,7 @@
     const activeDaySet = new Set(Array.isArray(state.activityDates) ? state.activityDates : []);
     state.tasks.forEach(t => {
       if (t.completed && t.completedAt) {
-        activeDaySet.add(t.completedAt.split('T')[0]);
+        activeDaySet.add(formatIsoDateLocal(new Date(t.completedAt)));
       }
     });
 
@@ -2425,15 +2460,8 @@
     return streak;
   }
 
-  function formatIsoDateLocal(d) {
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
-  }
-
   function getNextRecurrenceDate(baseDateStr, recurrence) {
-    let base = new Date((baseDateStr || formatIsoDateLocal(new Date())) + 'T00:00:00');
+    let base = new Date((baseDateStr || getTodayIso()) + 'T00:00:00');
     if (isNaN(base.getTime())) {
       base = new Date();
     }
