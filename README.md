@@ -25,11 +25,12 @@ A responsive, feature-rich task and productivity management suite built with pur
   - Inline instant editing on double-click.
   - Interactive subtasks checklist with dynamic progress calculation and inline quick subtask addition.
   - Toast notifications with progress timers and in-memory Undo stack.
-  - Quick per-task Pomodoro launcher button directly on active task cards.
+  - Quick per-task Pomodoro launcher and **+1 day** postpone buttons directly on active task cards.
+  - Keyboard shortcuts: <kbd>N</kbd> new task, <kbd>/</kbd> search, <kbd>F</kbd> focus timer, <kbd>S</kbd> bulk select, <kbd>?</kbd> shortcuts guide, <kbd>Ctrl+Z</kbd> undo.
   - Canvas confetti particle engine and Web Audio API synthesized sound effects.
 
 - **Smart Organization & Natural Language Parsing**:
-  - Smart Quick-Add bar that parses dates, times, priorities, categories, tags, and recurrence (e.g. `Team retrospective tomorrow at 2:30pm #work !urgent every week`).
+  - Smart Quick-Add bar that parses dates (`today`, `tomorrow`, `next week`, weekday names), times (`at 2:30pm`), priorities (`!urgent`, `!p1`), star flags (`!star`, `!important`), categories, tags, and recurrence (e.g. `Team retrospective on Friday at 2:30pm #work !urgent !star every week`).
   - Bulk Multi-Select toolbar (`Select` button) to batch-complete, reprioritize, move categories, or delete multiple tasks with single-step Undo.
   - One-click **Clear Completed** purge action with Undo recovery.
   - Active filter pills bar (`Tag`, `Priority`, `Search`) with individual removal or 1-click **Clear all**.

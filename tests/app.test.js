@@ -200,7 +200,7 @@ function createTestEnvironment(initialStorage = {}) {
     'taskModal', 'taskModalForm', 'modalTaskId', 'modalTaskTitle',
     'modalTaskDescription', 'modalTaskDueDate', 'modalTaskDueTime',
     'modalTaskPriority', 'modalTaskTags', 'modalTaskRecurrence',
-    'modalSubtasksList', 'focusModal', 'focusTaskSelect', 'focusTimerClock',
+    'modalSubtasksList', 'shortcutsModal', 'focusModal', 'focusTaskSelect', 'focusTimerClock',
     'focusHeaderPill', 'focusProgressFill', 'focusSessionsCount', 'focusMinutesCount',
     'focusStartBtn', 'focusStartBtnText', 'focusStartIcon', 'focusTimerStatus', 'focusTimerToggleBtn'
   ];
@@ -651,6 +651,78 @@ function runTests() {
     const statsGrid = env.elementsById.viewContentArea.querySelector('.stats-grid');
     assert.ok(statsGrid.innerHTML.includes('Focus Today'));
     assert.ok(statsGrid.innerHTML.includes('1 session completed'));
+  });
+
+  test('Quick-Add NLP supports next week, weekday names, and !star / !important shorthands', () => {
+    const env = createTestEnvironment();
+
+    env.elementsById.quickTaskInput.value = 'Release retrospective next week !star #work';
+    env.elementsById.quickAddForm.dispatchEvent({ type: 'submit' });
+
+    const nextWeekDate = new Date();
+    nextWeekDate.setDate(nextWeekDate.getDate() + 7);
+    const expectedNextWeek = `${nextWeekDate.getFullYear()}-${String(nextWeekDate.getMonth() + 1).padStart(2, '0')}-${String(nextWeekDate.getDate()).padStart(2, '0')}`;
+
+    const firstAdded = env.getTasks()[0];
+    assert.strictEqual(firstAdded.title, 'Release retrospective');
+    assert.strictEqual(firstAdded.starred, true);
+    assert.strictEqual(firstAdded.category, 'work');
+    assert.strictEqual(firstAdded.dueDate, expectedNextWeek);
+
+    env.elementsById.quickTaskInput.value = 'Doctor checkup on Friday !important';
+    env.elementsById.quickAddForm.dispatchEvent({ type: 'submit' });
+
+    const secondAdded = env.getTasks()[0];
+    assert.strictEqual(secondAdded.title, 'Doctor checkup');
+    assert.strictEqual(secondAdded.starred, true);
+    const parsedDue = new Date(`${secondAdded.dueDate}T00:00:00`);
+    assert.strictEqual(parsedDue.getDay(), 5, 'Should resolve to an upcoming Friday');
+  });
+
+  test('quick postpone shifts due date by +1 day with Undo and supports S/? keyboard shortcuts', () => {
+    const today = new Date();
+    const origDueDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const env = createTestEnvironment();
+    const firstCard = env.elementsById.viewContentArea.querySelector('.task-card');
+
+    const postponeBtn = firstCard.querySelector('[title="Postpone +1 day"]');
+    assert.ok(postponeBtn, 'Postpone +1 day button should be present on active cards');
+    postponeBtn.click();
+
+    const expectedTomorrow = new Date(`${origDueDate}T00:00:00`);
+    expectedTomorrow.setDate(expectedTomorrow.getDate() + 1);
+    const expectedStr = `${expectedTomorrow.getFullYear()}-${String(expectedTomorrow.getMonth() + 1).padStart(2, '0')}-${String(expectedTomorrow.getDate()).padStart(2, '0')}`;
+    assert.strictEqual(env.getTasks()[0].dueDate, expectedStr);
+
+    // Undo restores previous due date
+    env.sandbox.window.dispatchEvent({ type: 'keydown', key: 'z', ctrlKey: true });
+    assert.strictEqual(env.getTasks()[0].dueDate, origDueDate);
+
+    // Press S to toggle Bulk Select Mode
+    env.sandbox.window.dispatchEvent({ type: 'keydown', key: 's' });
+    assert.ok(env.elementsById.viewContentArea.querySelector('.bulk-action-bar'), 'S shortcut should toggle selection mode');
+
+    // Press ? to open Keyboard Shortcuts modal
+    env.sandbox.window.dispatchEvent({ type: 'keydown', key: '?' });
+    assert.ok(env.elementsById.shortcutsModal.classList.contains('active'), '? shortcut should open shortcuts modal');
+  });
+
+  test('bulkComplete syncs Kanban status for standard and recurring tasks', () => {
+    const env = createTestEnvironment();
+    env.elementsById.quickTaskInput.value = 'Run database backup !high every week';
+    env.elementsById.quickAddForm.dispatchEvent({ type: 'submit' });
+
+    env.elementsById.bulkSelectToggleBtn.click();
+    env.elementsById.viewContentArea.querySelector('.bulk-action-bar').querySelector('.bulk-btn').click();
+    env.elementsById.viewContentArea.querySelector('.bulk-btn-success').click();
+
+    const tasks = env.getTasks();
+    const recurring = tasks.find(t => t.title === 'Run database backup');
+    const standard = tasks.find(t => t.id === 'demo-1');
+    assert.strictEqual(recurring.status, 'todo');
+    assert.strictEqual(recurring.completed, false);
+    assert.strictEqual(standard.status, 'done');
+    assert.strictEqual(standard.completed, true);
   });
 
   console.log(`\n✅ All ${passed} tests passed!`);
