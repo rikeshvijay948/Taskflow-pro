@@ -452,6 +452,32 @@
       SoundFX.play('add');
     },
 
+    postponeTask(id, offsetDays = 1) {
+      const task = state.tasks.find(t => t.id === id);
+      if (!task) return null;
+
+      const todayStr = getTodayIso();
+      let newDueDate;
+      if (!task.dueDate || task.dueDate < todayStr) {
+        newDueDate = getRelativeDate(offsetDays);
+      } else {
+        const base = new Date(`${task.dueDate}T00:00:00`);
+        if (isNaN(base.getTime())) {
+          newDueDate = getRelativeDate(offsetDays);
+        } else {
+          base.setDate(base.getDate() + offsetDays);
+          newDueDate = formatIsoDateLocal(base);
+        }
+      }
+
+      task.dueDate = newDueDate;
+      this.save();
+      SoundFX.play('add');
+      UI.showToast(`Rescheduled to ${formatDateDisplay(newDueDate)}`, 'info', true);
+      AppRenderer.renderCurrentView();
+      return newDueDate;
+    },
+
     deleteTask(id) {
       const task = state.tasks.find(t => t.id === id);
       if (!task) return;
@@ -1158,7 +1184,7 @@
       };
       actions.appendChild(starBtn);
 
-      // Quick Focus Timer button (active tasks)
+      // Quick Focus Timer & Postpone buttons (active tasks)
       if (!task.completed) {
         const focusBtn = document.createElement('button');
         focusBtn.className = 'task-action-btn';
@@ -1169,6 +1195,16 @@
           FocusTimer.openModal(task.id);
         };
         actions.appendChild(focusBtn);
+
+        const postponeBtn = document.createElement('button');
+        postponeBtn.className = 'task-action-btn';
+        postponeBtn.title = 'Postpone +1 day';
+        postponeBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><polyline points="12 14 15 17 12 20"/><line x1="9" y1="17" x2="15" y2="17"/></svg>`;
+        postponeBtn.onclick = (e) => {
+          e.stopPropagation();
+          Store.postponeTask(task.id, 1);
+        };
+        actions.appendChild(postponeBtn);
       }
 
       // Edit button
@@ -3088,6 +3124,13 @@
       } else if ((e.key === 'f' || e.key === 'F') && !inInput) {
         e.preventDefault();
         FocusTimer.openModal();
+      } else if ((e.key === 's' || e.key === 'S') && !inInput && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        setSelectionMode(!state.selectionMode);
+      } else if (e.key === '?' && !inInput) {
+        e.preventDefault();
+        const shortcutsModal = document.getElementById('shortcutsModal');
+        if (shortcutsModal) shortcutsModal.classList.add('active');
       } else if (e.key === 'Escape') {
         document.querySelectorAll('.modal-overlay.active').forEach(m => m.classList.remove('active'));
         if (state.selectionMode) {
