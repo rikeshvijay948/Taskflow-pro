@@ -392,8 +392,9 @@
         createdAt: new Date().toISOString()
       };
 
+      this.pushUndoSnapshot();
       state.tasks.unshift(newTask);
-      this.save();
+      this.save(false);
       SoundFX.play('add');
       UI.showToast(`Task created!`, 'success');
       AppRenderer.renderCurrentView();
@@ -404,8 +405,9 @@
       const index = state.tasks.findIndex(t => t.id === id);
       if (index === -1) return;
 
+      this.pushUndoSnapshot();
       state.tasks[index] = { ...state.tasks[index], ...updates };
-      this.save();
+      this.save(false);
       AppRenderer.renderCurrentView();
     },
 
@@ -413,6 +415,7 @@
       const task = state.tasks.find(t => t.id === id);
       if (!task) return;
 
+      this.pushUndoSnapshot();
       task.completed = !task.completed;
       task.completedAt = task.completed ? new Date().toISOString() : null;
       task.status = task.completed ? 'done' : 'todo';
@@ -439,15 +442,16 @@
         }
       }
 
-      this.save();
+      this.save(false);
       AppRenderer.renderCurrentView();
     },
 
     toggleTaskStarred(id) {
       const task = state.tasks.find(t => t.id === id);
       if (!task) return;
+      this.pushUndoSnapshot();
       task.starred = !task.starred;
-      this.save();
+      this.save(false);
       AppRenderer.renderCurrentView();
       SoundFX.play('add');
     },
@@ -470,8 +474,9 @@
         }
       }
 
+      this.pushUndoSnapshot();
       task.dueDate = newDueDate;
-      this.save();
+      this.save(false);
       SoundFX.play('add');
       UI.showToast(`Rescheduled to ${formatDateDisplay(newDueDate)}`, 'info', true);
       AppRenderer.renderCurrentView();
@@ -482,9 +487,10 @@
       const task = state.tasks.find(t => t.id === id);
       if (!task) return;
 
+      this.pushUndoSnapshot();
       const title = task.title;
       state.tasks = state.tasks.filter(t => t.id !== id);
-      this.save();
+      this.save(false);
       SoundFX.play('delete');
       UI.showToast(`Deleted "${title.slice(0, 25)}"`, 'info', true);
       AppRenderer.renderCurrentView();
@@ -494,6 +500,7 @@
       const idx = state.tasks.findIndex(t => t.id === id);
       if (idx === -1) return null;
 
+      this.pushUndoSnapshot();
       const source = state.tasks[idx];
       const baseTime = Date.now();
       const clonedSubtasks = (source.subtasks || []).map((st, sIdx) => ({
@@ -516,7 +523,7 @@
 
       state.tasks.splice(idx + 1, 0, duplicate);
       state.tasks.forEach((t, orderIdx) => (t.order = orderIdx));
-      this.save();
+      this.save(false);
       SoundFX.play('add');
       UI.showToast('Task duplicated!', 'success', true);
       AppRenderer.renderCurrentView();
@@ -529,9 +536,10 @@
 
       const subtask = task.subtasks.find(st => st.id === subtaskId);
       if (subtask) {
+        this.pushUndoSnapshot();
         subtask.completed = !subtask.completed;
         SoundFX.play('add');
-        this.save();
+        this.save(false);
         AppRenderer.renderCurrentView();
       }
     },
@@ -542,6 +550,7 @@
       const task = state.tasks.find(t => t.id === taskId);
       if (!task) return null;
 
+      this.pushUndoSnapshot();
       if (!Array.isArray(task.subtasks)) task.subtasks = [];
       const newSubtask = {
         id: 'st-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
@@ -549,7 +558,7 @@
         completed: false
       };
       task.subtasks.push(newSubtask);
-      this.save();
+      this.save(false);
       SoundFX.play('add');
       AppRenderer.renderCurrentView();
       return newSubtask;
@@ -575,11 +584,12 @@
 
     reorderTasks(sourceIndex, targetIndex) {
       if (sourceIndex === targetIndex) return;
+      this.pushUndoSnapshot();
       const movedItem = state.tasks.splice(sourceIndex, 1)[0];
       state.tasks.splice(targetIndex, 0, movedItem);
 
       state.tasks.forEach((t, idx) => (t.order = idx));
-      this.save();
+      this.save(false);
       AppRenderer.renderCurrentView();
     },
 
@@ -1349,8 +1359,9 @@
         const reschedBtn = banner.querySelector('#rescheduleOverdueBtn');
         if (reschedBtn) {
           reschedBtn.onclick = () => {
+            Store.pushUndoSnapshot();
             overdueTasks.forEach(t => t.dueDate = todayStr);
-            Store.save();
+            Store.save(false);
             SoundFX.play('add');
             UI.showToast(`Rescheduled ${overdueTasks.length} task${overdueTasks.length > 1 ? 's' : ''} to today!`, 'success', true);
             AppRenderer.renderCurrentView();
