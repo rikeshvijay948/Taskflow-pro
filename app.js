@@ -570,10 +570,12 @@
           task.dueDate = getNextRecurrenceDate(task.dueDate, task.recurrence);
           task.completed = false;
           task.completedAt = null;
+          task.status = 'todo';
           if (task.subtasks) task.subtasks.forEach(st => (st.completed = false));
         } else {
           task.completed = true;
           task.completedAt = new Date().toISOString();
+          task.status = 'done';
         }
       });
 
@@ -2371,12 +2373,21 @@
     return isoDateStr;
   }
 
+  function getNextWeekdayDate(targetDayIndex) {
+    const today = new Date();
+    const currentDay = today.getDay();
+    let diff = targetDayIndex - currentDay;
+    if (diff <= 0) diff += 7;
+    return getRelativeDate(diff);
+  }
+
   function parseNaturalTaskText(inputStr) {
     let text = inputStr;
     let dueDate = '';
     let dueTime = '';
     let priority = '';
     let category = '';
+    let starred = false;
     const tags = [];
 
     // Priority shortcuts: !urgent, !high, !medium, !low, !p1, !p2, !p3, !p4
@@ -2393,7 +2404,24 @@
       }
     }
 
-    // Due Date keywords: today, tomorrow, tmrw, yesterday
+    // Starred / Important shortcut: !star, !important
+    const starMatch = text.match(/(?:^|\s)(!(?:star|important))\b/i);
+    if (starMatch) {
+      starred = true;
+      text = text.replace(starMatch[1], '');
+    }
+
+    // Due Date keywords: today, tomorrow, tmrw, yesterday, next week, weekday names
+    const weekdayMap = {
+      sunday: 0, sun: 0,
+      monday: 1, mon: 1,
+      tuesday: 2, tue: 2, tues: 2,
+      wednesday: 3, wed: 3,
+      thursday: 4, thu: 4, thur: 4, thurs: 4,
+      friday: 5, fri: 5,
+      saturday: 6, sat: 6
+    };
+
     if (/\b(today)\b/i.test(text)) {
       dueDate = getTodayIso();
       text = text.replace(/\b(today)\b/i, '');
@@ -2403,6 +2431,18 @@
     } else if (/\b(yesterday)\b/i.test(text)) {
       dueDate = getRelativeDate(-1);
       text = text.replace(/\b(yesterday)\b/i, '');
+    } else if (/\bnext\s+week\b/i.test(text)) {
+      dueDate = getRelativeDate(7);
+      text = text.replace(/\bnext\s+week\b/i, '');
+    } else {
+      const fullDayMatch = text.match(/\b(?:(?:next|on)\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/i);
+      const shortDayMatch = !fullDayMatch && text.match(/\b(?:next|on)\s+(sun|mon|tues?|wed|thurs?|thur|fri|sat)\b/i);
+      const dayMatch = fullDayMatch || shortDayMatch;
+      if (dayMatch) {
+        const dayKey = dayMatch[1].toLowerCase();
+        dueDate = getNextWeekdayDate(weekdayMap[dayKey]);
+        text = text.replace(dayMatch[0], '');
+      }
     }
 
     // Due Time keywords: at 3pm, at 11:30am, at 14:30
@@ -2459,6 +2499,7 @@
       dueTime,
       priority,
       category,
+      starred,
       tags,
       recurrence
     };
@@ -2783,6 +2824,7 @@
           dueTime: finalTime,
           priority: finalPriority,
           category: finalCategory,
+          starred: !!parsed.starred,
           tags: finalTags,
           recurrence: finalRecurrence
         });
